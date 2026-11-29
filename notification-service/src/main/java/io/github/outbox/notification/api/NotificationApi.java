@@ -1,5 +1,6 @@
 package io.github.outbox.notification.api;
 
+import io.github.outbox.notification.notification.NotificationType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -50,6 +51,8 @@ public interface NotificationApi {
     })
     List<NotificationResponse> findByOrderId(
             @Parameter(description = "Id of the order to find notifications for", required = true, example = "1")
-            @Positive(message = "orderId must be positive") Long orderId
+            @Positive(message = "orderId must be positive") Long orderId,
+            @Parameter(description = "Optional notification type filter: ORDER_CREATED or ORDER_CANCELLED")
+            NotificationType type
     );
 }

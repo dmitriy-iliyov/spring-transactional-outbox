@@ -58,7 +58,7 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationResponse> findByOrderId(long orderId) {
-        return repository.findByOrderId(orderId).stream().map(NotificationResponse::from).toList();
+    public List<NotificationResponse> findByOrderId(long orderId, NotificationType type) {
+        return repository.findByOrderId(orderId, type).stream().map(NotificationResponse::from).toList();
     }
 }

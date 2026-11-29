@@ -152,6 +152,28 @@ class NotificationApiDocsIntegrationTest {
     }
 
     @Test
+    @DisplayName("IT apiDocs() when requested should describe the optional notification type query parameter")
+    void apiDocs_whenRequested_shouldDescribeOptionalTypeQueryParameter() throws Exception {
+        // when
+        JsonNode docs = apiDocs();
+        JsonNode parameters = docs.path("paths").path("/api/v1/notifications").path("get").path("parameters");
+
+        // then
+        List<JsonNode> types = new ArrayList<>();
+        parameters.forEach(parameter -> {
+            if (parameter.path("name").asText().equals("type")) {
+                types.add(parameter);
+            }
+        });
+        assertThat(types).singleElement().satisfies(parameter -> {
+            assertThat(parameter.path("in").asText()).isEqualTo("query");
+            assertThat(parameter.path("required").asBoolean()).isFalse();
+            assertThat(resolveSchema(docs, parameter.path("schema")).path("enum").toString())
+                    .contains("ORDER_CREATED", "ORDER_CANCELLED");
+        });
+    }
+
+    @Test
     @DisplayName("IT apiDocs() when requested should document an internal error as a problem detail")
     void apiDocs_whenRequested_shouldDocumentInternalErrorAsProblemDetail() throws Exception {
         // when

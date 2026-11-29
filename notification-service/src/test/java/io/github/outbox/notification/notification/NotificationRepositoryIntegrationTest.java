@@ -80,7 +80,7 @@ class NotificationRepositoryIntegrationTest {
 
         // then
         assertThat(duplicate).isEmpty();
-        assertThat(tested.findByOrderId(7L)).containsExactly(first);
+        assertThat(tested.findByOrderId(7L, null)).containsExactly(first);
     }
 
     @Test
@@ -124,17 +124,34 @@ class NotificationRepositoryIntegrationTest {
         tested.save(UUID.randomUUID(), 8L, 42L, NotificationType.ORDER_CREATED, NotificationChannel.LOG, CREATED_AT);
 
         // when
-        List<Notification> found = tested.findByOrderId(7L);
+        List<Notification> found = tested.findByOrderId(7L, null);
 
         // then
         assertThat(found).containsExactly(created, cancelled);
     }
 
     @Test
+    @DisplayName("IT findByOrderId() when a type is given should return only notifications of that type")
+    void findByOrderId_whenTypeIsGiven_shouldReturnOnlyNotificationsOfThatType() {
+        // given
+        tested.save(EVENT_ID, 7L, 42L, NotificationType.ORDER_CREATED, NotificationChannel.LOG, CREATED_AT)
+                .orElseThrow();
+        Notification cancelled = tested.save(OTHER_EVENT_ID, 7L, 42L, NotificationType.ORDER_CANCELLED,
+                NotificationChannel.LOG, CREATED_AT.plusSeconds(60)).orElseThrow();
+        tested.save(UUID.randomUUID(), 8L, 42L, NotificationType.ORDER_CANCELLED, NotificationChannel.LOG, CREATED_AT);
+
+        // when
+        List<Notification> found = tested.findByOrderId(7L, NotificationType.ORDER_CANCELLED);
+
+        // then
+        assertThat(found).containsExactly(cancelled);
+    }
+
+    @Test
     @DisplayName("IT findByOrderId() when the order has no notifications should return an empty list")
     void findByOrderId_whenOrderHasNoNotifications_shouldReturnEmptyList() {
         // when
-        List<Notification> found = tested.findByOrderId(7L);
+        List<Notification> found = tested.findByOrderId(7L, null);
 
         // then
         assertThat(found).isEmpty();

@@ -1,6 +1,7 @@
 package io.github.outbox.notification.api;
 
 import io.github.outbox.notification.notification.NotificationService;
+import io.github.outbox.notification.notification.NotificationType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -28,8 +29,9 @@ public class NotificationController implements NotificationApi {
     @GetMapping
     @Override
     public List<NotificationResponse> findByOrderId(
-            @RequestParam("orderId") Long orderId
+            @RequestParam("orderId") Long orderId,
+            @RequestParam(value = "type", required = false) NotificationType type
     ) {
-        return service.findByOrderId(orderId);
+        return service.findByOrderId(orderId, type);
     }
 }

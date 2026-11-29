@@ -2,9 +2,11 @@ package io.github.outbox.notification.api;
 
 import io.github.outbox.notification.api.NotificationProblems.FieldViolation;
 import io.github.outbox.notification.notification.NotificationNotFoundException;
+import io.github.outbox.notification.notification.NotificationType;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -23,9 +25,11 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.time.Clock;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -83,6 +87,22 @@ public class NotificationExceptionHandler extends ResponseEntityExceptionHandler
                         )))
                 .toList();
         return validationFailed(exception, errors, headers, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(TypeMismatchException exception, HttpHeaders headers,
+                                                        HttpStatusCode status, WebRequest request) {
+        if (exception instanceof MethodArgumentTypeMismatchException mismatch
+                && mismatch.getRequiredType() == NotificationType.class) {
+            String allowedValues = String.join(", ", Arrays.stream(NotificationType.values())
+                    .map(Enum::name)
+                    .toList());
+            return validationFailed(exception,
+                    List.of(new FieldViolation(mismatch.getName(), mismatch.getName()
+                            + " must be one of: " + allowedValues)),
+                    headers, request);
+        }
+        return super.handleTypeMismatch(exception, headers, status, request);
     }
 
     @Override
