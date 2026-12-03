@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 
 # Built from the repository root: docker build -f order-service/Dockerfile -t order-service .
-FROM eclipse-temurin:21-jdk AS build
+# the jar does not depend on the platform: the build stage runs natively, the runtime stage once per platform
+FROM --platform=$BUILDPLATFORM eclipse-temurin:21-jdk AS build
 WORKDIR /workspace
 COPY . .
 RUN --mount=type=cache,target=/root/.m2 \
@@ -12,6 +13,8 @@ RUN java -Djarmode=tools -jar order-service/target/order-service-*-exec.jar \
 
 FROM eclipse-temurin:21-jre
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
+# owned by the app user, so a volume mounted here starts writable for it
+RUN mkdir -p /var/log/app && chown app:app /var/log/app
 WORKDIR /app
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/spring-boot-loader/ ./

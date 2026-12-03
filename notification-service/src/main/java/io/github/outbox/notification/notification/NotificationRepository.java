@@ -48,14 +48,16 @@ public class NotificationRepository {
                 .optional();
     }
 
-    public List<Notification> findByOrderId(long orderId) {
+    public List<Notification> findByOrderId(long orderId, NotificationType type) {
         return jdbc.sql("""
                         SELECT id, event_id, order_id, customer_id, type, channel, created_at
                         FROM notifications
                         WHERE order_id = :orderId
+                          AND (CAST(:type AS VARCHAR) IS NULL OR type = :type)
                         ORDER BY id
                         """)
                 .param("orderId", orderId)
+                .param("type", type == null ? null : type.name())
                 .query(NotificationRepository::mapNotification)
                 .list();
     }

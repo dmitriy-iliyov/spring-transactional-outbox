@@ -10,6 +10,8 @@ welcome, and so are first-time contributors: if something in this guide is uncle
 - [Setting up](#setting-up)
 - [Project structure](#project-structure)
 - [Building and testing](#building-and-testing)
+- [Running the stack in Docker](#running-the-stack-in-docker)
+- [Continuous integration and coverage](#continuous-integration-and-coverage)
 - [Troubleshooting](#troubleshooting)
 - [Conventions for every change](#conventions-for-every-change)
 - [Conventions for the services' core](#conventions-for-the-services-core)
@@ -76,9 +78,9 @@ git push --force-with-lease
 |---|---|
 | `events-contract` | The events shared by both services: the sealed `OrderEvent` and its records, the event type names |
 | `order-service` | REST API for orders; publishes `order-created` and `order-cancelled` through the oncebox outbox to Kafka, with a dead letter queue and its REST API |
-| `order-service-e2e-tests` | End-to-end tests of the packaged order service over PostgreSQL and Kafka |
+| `tests/order-service-e2e-tests` | End-to-end tests of the packaged order service over PostgreSQL and Kafka |
 | `notification-service` | Consumes order events through the oncebox transactional inbox, exactly one notification per event; failed records go to a dead letter topic |
-| `notification-service-e2e-tests` | End-to-end tests of the packaged notification service, with the order service played over Kafka |
+| `tests/notification-service-e2e-tests` | End-to-end tests of the packaged notification service, with the order service played over Kafka |
 
 Base package: `io.github.outbox` (`.contract`, `.order`, `.notification`). The contract module holds only
 events; request and response records live in the service that owns the API.
@@ -105,7 +107,7 @@ One module, or one test class:
 An end-to-end module runs against the packaged service, so build it together with what it depends on:
 
 ```shell
-./mvnw -pl order-service-e2e-tests -am verify
+./mvnw -pl tests/order-service-e2e-tests -am verify
 ```
 
 Each module fails the build below **80% line coverage** (JaCoCo). Tests that need Docker are skipped on a machine
@@ -116,6 +118,63 @@ To run a service by hand, point it at a PostgreSQL database and a Kafka broker t
 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `KAFKA_BOOTSTRAP_SERVERS`, `SERVER_PORT`. The order
 service listens on 8080 and the notification service on 8081 by default; tables are created on startup by
 Liquibase and by oncebox.
+
+## Running the stack in Docker
+
+Two compose files cover the two ways of running the services by hand:
+
+| File | Starts | Use it when |
+|---|---|---|
+| [`docker-compose.yml`](docker-compose.yml) | a database per service and Kafka, on 5432, 5433 and 9092 | you run the services from the IDE or with `spring-boot:run` and want to debug them |
+| [`docker/compose.servlet.yml`](docker/compose.servlet.yml) | both services in containers, with databases and a Kafka of their own, on 8180 and 8181 | you want to see the change running as it is deployed, with nothing but Docker on the host |
+
+```shell
+docker compose up -d                                                # infrastructure only
+docker compose -f docker/compose.servlet.yml up -d --build --wait   # everything, images built from your sources
+```
+
+Without `--build` the servlet stack runs the released images from GHCR and builds from the sources only what it
+cannot pull, so after a code change `--build` is what puts your change into the containers. `--wait` returns once
+every service reports healthy, or fails naming the one that did not. The image versions and host ports of the root
+file are set in [`.env`](.env); the servlet stack takes its host ports from `ORDER_SERVICE_PORT` and
+`NOTIFICATION_SERVICE_PORT`.
+
+Both files take `--profile observability`, which adds from [`monitoring/compose.yml`](monitoring/compose.yml)
+Prometheus with a PostgreSQL exporter per database, Grafana, Tempo, and OpenSearch with OpenSearch Dashboards and
+Fluent Bit. Their host ports come from [`monitoring/host.env`](monitoring/host.env) for the root file and from
+[`monitoring/servlet.env`](monitoring/servlet.env) for the servlet stack, so the two can run at once. Stop a stack
+with the same files and profiles it was started with, and add `-v` to drop its data:
+
+```shell
+docker compose -f docker/compose.servlet.yml --profile observability down -v
+```
+
+The Grafana dashboards are provisioned from [`monitoring/grafana/dashboards`](monitoring/grafana/dashboards), and
+Grafana refuses to save changes to them. To change one, edit it in Grafana, copy its JSON model and save it over the
+file; Grafana reloads the file within 30 seconds.
+
+## Continuous integration and coverage
+
+Every pull request runs two workflows; both have to be green before a review.
+
+| Workflow | Job | What it checks |
+|---|---|---|
+| `CI` | **Build and test** | `./mvnw verify`: every test level against PostgreSQL and Kafka in Testcontainers, and the coverage threshold of each module |
+| `CI` | **Load test smoke** | starts the order service from `docker/compose.servlet.yml`, sends it light load for half a minute and fails on errors or a slow 95th percentile |
+| `Docker images` | **Image order-service**, **Image notification-service** | the Dockerfiles still build; images are pushed to GHCR only for a release tag |
+
+When **Build and test** fails, the Surefire and Failsafe reports are attached to the run as the `test-reports`
+artifact; when **Load test smoke** fails, the log of the order service is printed in the job and the Gatling
+report is attached as `gatling-report`. A failure that goes away on a re-run is still worth an issue: a flaky test
+hides the next real failure.
+
+**Coverage.** JaCoCo checks each module's line coverage during `verify` and fails the build below 80%; the HTML
+report of a module is in `<module>/target/site/jacoco/index.html`. The same reports are uploaded to
+[Codecov](https://codecov.io/gh/dmitriy-iliyov/spring-transactional-outbox), which comments on the pull request
+with the coverage of the lines it changes. Its checks expect 80% for the project and for the patch, so a change
+whose new lines are mostly untested is flagged even when the module as a whole stays above the threshold. A pull
+request from a fork may get no Codecov comment when the upload is rate-limited; the JaCoCo check in the build is
+the one that counts.
 
 ## Troubleshooting
 

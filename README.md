@@ -1,5 +1,5 @@
 <div align="center">
-
+  
 # 📤 Spring Boot Transactional Outbox
 
 ### The order is committed, so the event goes out. Delivered twice, handled once.
@@ -41,6 +41,8 @@ retrying until it gets through. On the other side, the notification service reco
 - [Keeping the tables small](#-keeping-the-tables-small)
 - [Quick start](#-quick-start)
 - [See the inbox at work](#-see-the-inbox-at-work)
+- [Observability](#-observability)
+- [Load testing](#-load-testing)
 - [Tests](#-tests)
 - [Modules](#-modules)
 
@@ -98,6 +100,9 @@ I seen this event id?" - and answers it from one table, in the same transaction 
 |---------|------------|------|---------|
 | `order-service` | HTTP | stores and cancels orders, publishes `order-created` / `order-cancelled` | transactional outbox + DLQ API |
 | `notification-service` | `order-created`, `order-cancelled` | notifies the customer and stores the notification | `@TransactionalConsumer` inbox |
+
+The [architecture guide](docs/architecture.md) follows a request and an event through each service: the
+transaction boundaries, the outbox event lifecycle, the data model, health and configuration.
 
 ## 🔄 How it works
 
@@ -188,50 +193,33 @@ the topic's retention. If you keep `order-events` longer or replay further back,
 
 ## 🚀 Quick start
 
-You need **Java 21**, **Maven 3.9+** and **Docker**.
-
-**1. Start the infrastructure** - a database per service and a single-node Kafka, from the
-[`docker-compose.yml`](docker-compose.yml) in the repository root:
+All you need is **Docker**. [`docker/compose.servlet.yml`](docker/compose.servlet.yml) runs both services with a
+database each and a Kafka of their own:
 
 ```bash
-docker compose up -d
+git clone https://github.com/dmitriy-iliyov/spring-transactional-outbox.git
+cd spring-transactional-outbox
+docker compose -f docker/compose.servlet.yml up -d --wait
 ```
 
-| Container | Host port |
-|---|---|
-| `orders-db` (PostgreSQL, database / user / password `orders`) | 5432 |
-| `notifications-db` (PostgreSQL, database / user / password `notifications`) | 5433 |
-| `kafka` | 9092 |
-
-A one-off `kafka-init` container creates the topics, `order-events` with 3 partitions and its dead letter topic
-`order-events-dlt`, and exits; Kafka does not create topics on its own. `docker compose down` stops it all and
-removes its data. The image versions and host ports are set in [`.env`](.env).
-
-**2. Build and start the services** (one terminal each). `install` puts the shared event contract module into your
-local Maven repository, so each service can then be started on its own; the `local` profile logs plain text
-instead of the JSON lines meant for a log shipper. The application tables come from Liquibase,
-the outbox and inbox tables are created by oncebox on startup:
-
-```bash
-mvn clean install -DskipTests
-
-mvn -pl order-service spring-boot:run -Dspring-boot.run.profiles=local
-DB_PORT=5433 mvn -pl notification-service spring-boot:run -Dspring-boot.run.profiles=local
-```
+The services run from the images published to GHCR; one that cannot be pulled is built from the sources, which
+takes a few minutes the first time, and `--build` rebuilds them from your checkout. `--wait` returns once both
+services report ready. Each
+[GitHub release](https://github.com/dmitriy-iliyov/spring-transactional-outbox/releases) also carries the compose
+files of that version as an archive, so the stack runs without cloning the repository.
 
 | | URL |
 |---|---|
-| order-service | http://localhost:8080 |
-| order-service Swagger UI | http://localhost:8080/swagger-ui.html |
-| notification-service | http://localhost:8081 |
+| order-service | http://localhost:8180 |
+| order-service Swagger UI | http://localhost:8180/swagger-ui.html |
+| notification-service | http://localhost:8181 |
 
-Both services expose `/actuator/info` with the artifact, version and build time. Builds from a Git checkout also
-report the branch, abbreviated commit ID and commit time. Images built with the Dockerfiles report build metadata only.
-
-**3. Place an order:**
+Both services expose `/actuator/info` with the artifact, version and build time. Builds from a Git checkout also report the branch, abbreviated commit ID and commit time. Images built with the Dockerfiles report build metadata only.                                                                                                                                                                                                                             
+                                                                                                                                                                                                                                                                                                                                                      
+**1. Place an order:**
 
 ```bash
-curl -i -X POST http://localhost:8080/api/v1/orders \
+curl -i -X POST http://localhost:8180/api/v1/orders \
   -H "Content-Type: application/json" \
   -H "X-Correlation-Id: checkout-1" \
   -d '{
@@ -242,7 +230,7 @@ curl -i -X POST http://localhost:8080/api/v1/orders \
     ]
   }'
 # HTTP/1.1 201
-# Location: http://localhost:8080/api/v1/orders/1
+# Location: http://localhost:8180/api/v1/orders/1
 # X-Correlation-Id: checkout-1
 # {"id":1,"customerId":1001,"status":"CREATED","total":26.25,"createdAt":"...","cancelledAt":null,"items":[...]}
 ```
@@ -251,20 +239,20 @@ Every response echoes `X-Correlation-Id` (or returns a generated UUID when omitt
 An order takes up to 50 items, each with a whole quantity of at most 1000 and a price with at most 12 integer and 2
 fraction digits; anything else is answered with `400` and the offending field named.
 
-**4. Watch it arrive** - within a moment the notification service has stored one notification for it:
+**2. Watch it arrive** - within a few seconds the notification service has stored one notification for it:
 
 ```bash
-curl "http://localhost:8081/api/v1/notifications?orderId=1"
+curl "http://localhost:8181/api/v1/notifications?orderId=1"
 # [{"id":1,"eventId":"...","orderId":1,"customerId":1001,"type":"ORDER_CREATED","channel":"LOG","createdAt":"..."}]
 ```
 
-**5. Cancel it:**
+**3. Cancel it:**
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/orders/1/cancel
+curl -X POST http://localhost:8180/api/v1/orders/1/cancel
 # {"id":1,"customerId":1001,"status":"CANCELLED",...,"cancelledAt":"..."}
 
-curl "http://localhost:8081/api/v1/notifications?orderId=1"
+curl "http://localhost:8181/api/v1/notifications?orderId=1"
 # [..."type":"ORDER_CREATED"..., ..."type":"ORDER_CANCELLED"...]
 ```
 
@@ -284,16 +272,46 @@ Errors come back as RFC 9457 problem details, with a `type` a client can branch 
 }
 ```
 
-**Everything in containers.** [`docker/compose.servlet.yml`](docker/compose.servlet.yml) runs both services with
-databases and a Kafka of their own, with nothing but Docker on the host:
+**4. Stop it** when you are done - after [seeing the inbox at work](#-see-the-inbox-at-work), say. `down` removes
+the containers, `-v` their data as well:
 
 ```bash
-docker compose -f docker/compose.servlet.yml up -d --wait
+docker compose -f docker/compose.servlet.yml down -v
 ```
 
-`--wait` returns once both services report ready. The order service answers on http://localhost:8180 and the notification service on http://localhost:8181; the
-requests above work the same on these ports. The first start builds the service images from the sources, which
-takes a few minutes. `docker compose -f docker/compose.servlet.yml down` removes the stack.
+### 🛠️ Run from source
+
+To run the services from your IDE or with Maven, you need **Java 21** and **Maven 3.9+** besides Docker. The
+[`docker-compose.yml`](docker-compose.yml) in the repository root starts only the infrastructure:
+
+```bash
+docker compose up -d
+```
+
+| Container | Host port |
+|---|---|
+| `orders-db` (PostgreSQL, database / user / password `orders`) | 5432 |
+| `notifications-db` (PostgreSQL, database / user / password `notifications`) | 5433 |
+| `kafka` | 9092 |
+
+A one-off `kafka-init` container creates the topics, `order-events` with 3 partitions and its dead letter topic
+`order-events-dlt`, and exits; Kafka does not create topics on its own. The image versions and host ports are set
+in [`.env`](.env).
+
+Then build and start the services, one terminal each. `install` puts the shared event contract module into your
+local Maven repository, so each service can then be started on its own; the `local` profile logs plain text
+instead of the JSON lines meant for a log shipper. The application tables come from Liquibase, the outbox and inbox
+tables are created by oncebox on startup:
+
+```bash
+mvn clean install -DskipTests
+
+mvn -pl order-service spring-boot:run -Dspring-boot.run.profiles=local
+DB_PORT=5433 mvn -pl notification-service spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+The services now answer on http://localhost:8080 and http://localhost:8081; the requests above work the same on
+these ports. `docker compose down -v` stops the infrastructure and removes its data.
 
 ## 🔁 See the inbox at work
 
@@ -302,12 +320,12 @@ acknowledgement or a consumer restart would do. Processed events stay in `outbox
 payload are still there:
 
 ```bash
-EVENT=$(docker compose exec -T orders-db psql -U orders -d orders -Atc \
+EVENT=$(docker compose -f docker/compose.servlet.yml exec -T orders-db psql -U orders -d orders -Atc \
   "SELECT id || ' ' || payload FROM outbox_events
    WHERE event_type = 'order-created' ORDER BY created_at DESC LIMIT 1")
 
 printf 'oncebox_event_id:%s,oncebox_event_type:order-created\t%s\n' "${EVENT%% *}" "${EVENT#* }" \
-  | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
+  | docker compose -f docker/compose.servlet.yml exec -T kafka /opt/kafka/bin/kafka-console-producer.sh \
       --bootstrap-server kafka:29092 --topic order-events --property parse.headers=true
 ```
 
@@ -315,11 +333,115 @@ The console producer sends the payload with the same headers the outbox sets. Th
 finds the id in `inbox_events`, and skips it:
 
 ```bash
-curl "http://localhost:8081/api/v1/notifications?orderId=1"   # still one ORDER_CREATED notification
+curl "http://localhost:8181/api/v1/notifications?orderId=1"   # still one ORDER_CREATED notification
 ```
 
-Send the same payload under a **new** id, and it is a new event - a second notification is stored. The inbox
+With the services run from source, leave out `-f docker/compose.servlet.yml` and ask the notification service on
+8081. Send the same payload under a **new** id, and it is a new event - a second notification is stored. The inbox
 deduplicates deliveries of one event, not events that happen to look alike.
+
+## 🔭 Observability
+
+Both compose files take `--profile observability`, which adds the monitoring of
+[`monitoring/compose.yml`](monitoring/compose.yml): with the servlet stack it watches the services and databases in
+it, with the root file the services started on the host and their databases, on host ports of its own so both can
+run at once.
+
+```bash
+TRACING_EXPORT_ENABLED=true docker compose -f docker/compose.servlet.yml --profile observability up -d --wait
+docker compose --profile observability up -d     # for the services run from source
+```
+
+| | Servlet stack | Services on the host |
+|---|---|---|
+| Grafana (`admin` / `admin`) | http://localhost:3100 | http://localhost:3000 |
+| Prometheus | http://localhost:9190 | http://localhost:9090 |
+| Tempo, OTLP over HTTP | http://localhost:4418 | http://localhost:4318 |
+| OpenSearch, on this machine only | http://localhost:9210 | http://localhost:9200 |
+| OpenSearch Dashboards, on this machine only | http://localhost:5701 | http://localhost:5601 |
+
+Stop it with the same profile, or its containers are left running:
+`docker compose -f docker/compose.servlet.yml --profile observability down` for the servlet stack and
+`docker compose --profile observability down` for the root file, with `-v` to drop the collected data.
+
+### 📊 Metrics and dashboards
+
+Both services expose `/actuator/prometheus`: the outbox and inbox metrics of oncebox, the order creations turned
+away by the rate limits and the bulkhead, and the usual HTTP, connection pool, Kafka client and JVM metrics, all
+tagged with the `application`. Grafana comes with its dashboards provisioned from
+[`monitoring/grafana/dashboards`](monitoring/grafana/dashboards):
+
+- **Outbox** - the events waiting in the table, the rate they reach Kafka, the pollers and the dead letter queue;
+- **Inbox** - the events handled for the first time, the duplicates skipped, failed handling, the dead letter
+  topic and the consumer lag;
+- **Orders and notifications** - orders placed and cancelled, requests turned away, the HTTP API, the connection
+  pools and the JVM of both services;
+- **PostgreSQL** - connections, transactions, cache and locks of both databases, and the size, dead rows and
+  vacuum state of their tables, the outbox and inbox tables among them;
+- **Traces** - the latency of the order API with exemplars that open the trace of a request, and the recent and
+  failed traces of both services.
+
+Every metric and what each panel answers are in the [observability guide](docs/observability.md).
+
+### 🔍 Structured logging
+
+Outside the `local` profile every log line is a JSON object with the `traceId` and `spanId` of the work in progress
+and, in the order service, the `correlationId`, `orderId` and `customerId` of the request. With the `json-file`
+profile a service writes its lines to a file as well, which Fluent Bit tails and ships to OpenSearch, one
+`service-logs-<date>` index a day, each deleted after a week. The servlet stack runs its services with the profile
+and their files in a volume; a service started on the host joins with the profile and the `logs` directory of the
+repository:
+
+```bash
+APP_LOGGING_JSON_FILE_DIR=$PWD/logs \
+  mvn -pl order-service spring-boot:run -Dspring-boot.run.profiles=local,json-file
+```
+
+OpenSearch Dashboards opens on the `service-logs-*` index pattern, with saved searches in Discover: **Orders
+created**, **Orders cancelled**, **Order across both services** (every line naming an order, narrowed with
+`orderId:<id>`) and **Order service errors**. The fields and the shipping are described in the
+[logging guide](docs/logging.md).
+
+### 🔗 Distributed tracing
+
+Traces go to Grafana Tempo. In the servlet stack `TRACING_EXPORT_ENABLED=true` switches their export on; it is
+off by default, so a stack started without the profile does not keep failing to reach a Tempo that is not there.
+A service started on the host exports them once pointed at the Tempo of the root file, the notification service
+with `DB_PORT=5433` as before:
+
+```bash
+MANAGEMENT_OTLP_TRACING_ENDPOINT=http://localhost:4318/v1/traces \
+  mvn -pl order-service spring-boot:run -Dspring-boot.run.profiles=local
+```
+
+An event is sent by a poller after the request has ended, so it cannot carry the request's span on. The order
+service writes the request's W3C `traceparent` into the event instead, and the notification service handles the
+event in a span that links back to it: in Tempo, the handling of a notification leads to the request that placed
+the order.
+
+## ⚡ Load testing
+
+[Gatling](https://gatling.io/) simulations in [`tests/load-tests`](tests/load-tests/README.md) create orders
+against a running stack and fail the run when more than 1% of the requests fail or the 95th percentile is above
+500 ms. A load test sends everything from one address, so the stack is started with the rate limits raised:
+
+```bash
+ORDER_RATE_LIMIT_GLOBAL_CAPACITY=1000 ORDER_RATE_LIMIT_PER_IP_CAPACITY=1000 \
+  docker compose -f docker/compose.servlet.yml --profile observability up -d --wait
+
+./mvnw -pl tests/load-tests gatling:test -DbaseUrl=http://localhost:8180 -Dprofile=steady
+```
+
+| Profile | Load | Answers |
+|---|---|---|
+| `smoke` (default) | 5 requests a second for 30 s | does the service answer under a light load; CI runs it on every pull request |
+| `steady` | a ramp to 50 requests a second, held for 5 min | the latency of a sustained load |
+| `peak` | 10 to 50 requests a second in 5 steps of 10, a minute each | the rate at which the latency starts to climb |
+
+Rates and durations are system properties (`-Drps=200 -DdurationSeconds=600`). The HTML report is written to
+`tests/load-tests/target/gatling/`. While a run is going, the **Outbox** dashboard shows whether publishing keeps
+up with the writes - the pending events should stay flat - and **Orders and notifications** shows the API latency
+and the connection pools.
 
 ## 🧪 Tests
 
@@ -345,11 +467,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the test conventions.
 
 | Module | Purpose |
 |--------|---------|
-| `events-contract` | event types and the sealed `OrderEvent` payload records shared by both services |
+| [`events-contract`](events-contract/README.md) | event types and the sealed `OrderEvent` payload records shared by both services |
 | `order-service` | orders API, transactional outbox, outbox DLQ API |
-| `order-service-e2e-tests` | end-to-end tests of `order-service`, including a Kafka outage |
+| `tests/order-service-e2e-tests` | end-to-end tests of `order-service`, including a Kafka outage |
 | `notification-service` | transactional inbox, notifications and their API, dead letter topic |
-| `notification-service-e2e-tests` | end-to-end tests of `notification-service`: redelivery, failures, dead letters |
+| `tests/notification-service-e2e-tests` | end-to-end tests of `notification-service`: redelivery, failures, dead letters |
+| [`tests/load-tests`](tests/load-tests/README.md) | Gatling simulations of order creation against a running stack |
 
 ## 🤝 Contributing
 
@@ -359,6 +482,9 @@ are self-contained and come with a clear definition of done. Start with [CONTRIB
 
 ## 📚 Learn more
 
+- [Architecture guide](docs/architecture.md) - how the services are built, for changing the code
+- [Observability guide](docs/observability.md) - metrics, dashboards, tracing across the outbox, what to watch
+- [Logging guide](docs/logging.md) - the JSON log format, its fields, shipping to OpenSearch and searching
 - [oncebox](https://github.com/dmitriy-iliyov/oncebox) - the outbox and inbox library behind these services
 - [oncebox documentation](https://dmitriy-iliyov.github.io/oncebox-docs/) - configuration, guarantees, schema
 

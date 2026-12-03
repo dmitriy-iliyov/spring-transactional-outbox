@@ -3,7 +3,12 @@
 # The services run from the images published to GHCR on release (APP_VERSION, latest by default); where an image
 # cannot be pulled, it is built from the sources of this repository.
 # Only the services are published on the host, so the stack runs next to the root docker-compose.yml.
+# --profile observability adds the monitoring of monitoring/compose.yml, on host ports of its own.
 name: outbox-servlet
+
+include:
+  - path: ../monitoring/compose.yml
+    env_file: ../monitoring/servlet.env
 
 services:
   orders-db:
@@ -77,9 +82,17 @@ services:
     environment:
       DB_HOST: orders-db
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
-      # a load test from one machine runs into these, see load-tests/README.md
+      # a load test from one machine runs into these, see tests/load-tests/README.md
       ORDER_RATE_LIMIT_GLOBAL_CAPACITY: ${ORDER_RATE_LIMIT_GLOBAL_CAPACITY:-100}
       ORDER_RATE_LIMIT_PER_IP_CAPACITY: ${ORDER_RATE_LIMIT_PER_IP_CAPACITY:-20}
+      # spans go to the Tempo of the observability profile once TRACING_EXPORT_ENABLED=true
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
+      # the JSON lines also go to a file in service-logs, tailed by the Fluent Bit of the observability profile
+      SPRING_PROFILES_ACTIVE: json-file
+      APP_LOGGING_JSON_FILE_DIR: /var/log/app
+    volumes:
+      - service-logs:/var/log/app
     # started once its database accepts connections and the topics exist
     depends_on:
       orders-db:
@@ -107,6 +120,14 @@ services:
     environment:
       DB_HOST: notifications-db
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      # spans go to the Tempo of the observability profile once TRACING_EXPORT_ENABLED=true
+      MANAGEMENT_OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
+      # the JSON lines also go to a file in service-logs, tailed by the Fluent Bit of the observability profile
+      SPRING_PROFILES_ACTIVE: json-file
+      APP_LOGGING_JSON_FILE_DIR: /var/log/app
+    volumes:
+      - service-logs:/var/log/app
     depends_on:
       notifications-db:
         condition: service_healthy
@@ -120,3 +141,6 @@ services:
       retries: 5
     stop_grace_period: 40s
     restart: on-failure
+
+volumes:
+  service-logs:

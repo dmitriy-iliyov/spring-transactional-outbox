@@ -100,7 +100,7 @@ class NotificationControllerIntegrationTest {
     @DisplayName("IT findByOrderId() when the order has notifications should answer 200 with them")
     void findByOrderId_whenOrderHasNotifications_shouldAnswer200WithThem() throws Exception {
         // given
-        when(service.findByOrderId(7L)).thenReturn(List.of(new NotificationResponse(
+        when(service.findByOrderId(7L, null)).thenReturn(List.of(new NotificationResponse(
                 1L, EVENT_ID, 7L, 42L, NotificationType.ORDER_CREATED, NotificationChannel.LOG, NOW)));
 
         // when / then
@@ -117,12 +117,41 @@ class NotificationControllerIntegrationTest {
     @DisplayName("IT findByOrderId() when the order has no notifications should answer 200 with an empty list")
     void findByOrderId_whenOrderHasNoNotifications_shouldAnswer200WithEmptyList() throws Exception {
         // given
-        when(service.findByOrderId(7L)).thenReturn(List.of());
+        when(service.findByOrderId(7L, null)).thenReturn(List.of());
 
         // when / then
         mvc.perform(get("/api/v1/notifications").param("orderId", "7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("IT findByOrderId() when filtered by type should answer only that type")
+    void findByOrderId_whenFilteredByType_shouldAnswerOnlyThatType() throws Exception {
+        // given
+        when(service.findByOrderId(7L, NotificationType.ORDER_CANCELLED)).thenReturn(List.of(new NotificationResponse(
+                2L, EVENT_ID, 7L, 42L, NotificationType.ORDER_CANCELLED, NotificationChannel.LOG, NOW)));
+
+        // when / then
+        mvc.perform(get("/api/v1/notifications").param("orderId", "7").param("type", "ORDER_CANCELLED"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].type").value("ORDER_CANCELLED"));
+    }
+
+    @Test
+    @DisplayName("IT findByOrderId() when type is unknown should answer a validation problem naming it")
+    void findByOrderId_whenTypeIsUnknown_shouldAnswerValidationProblemNamingIt() throws Exception {
+        // when / then
+        mvc.perform(get("/api/v1/notifications").param("orderId", "7").param("type", "FOO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("https://spring-transactional-outbox/errors/validation-failed"))
+                .andExpect(jsonPath("$.errors[0].field").value("type"))
+                .andExpect(jsonPath("$.errors[0].message")
+                        .value("type must be one of: ORDER_CREATED, ORDER_CANCELLED"))
+                .andExpect(jsonPath("$.path").value("/api/v1/notifications"));
+        verifyNoInteractions(service);
     }
 
     @Test
@@ -155,7 +184,8 @@ class NotificationControllerIntegrationTest {
     @DisplayName("IT findByOrderId() when the service fails unexpectedly should answer 500 without the cause's message")
     void findByOrderId_whenServiceFailsUnexpectedly_shouldAnswer500WithoutTheCausesMessage() throws Exception {
         // given
-        when(service.findByOrderId(7L)).thenThrow(new IllegalStateException("relation \"notifications\" does not exist"));
+        when(service.findByOrderId(7L, null))
+                .thenThrow(new IllegalStateException("relation \"notifications\" does not exist"));
 
         // when / then
         mvc.perform(get("/api/v1/notifications").param("orderId", "7"))

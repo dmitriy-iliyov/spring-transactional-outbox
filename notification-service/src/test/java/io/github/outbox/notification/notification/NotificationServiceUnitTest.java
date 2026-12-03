@@ -131,10 +131,10 @@ class NotificationServiceUnitTest {
         // given
         Notification notification = new Notification(1L, EVENT_ID, 7L, 42L, NotificationType.ORDER_CREATED,
                 NotificationChannel.LOG, NOW_IN_MICROS);
-        when(repository.findByOrderId(7L)).thenReturn(List.of(notification));
+        when(repository.findByOrderId(7L, null)).thenReturn(List.of(notification));
 
         // when
-        List<NotificationResponse> found = tested.findByOrderId(7L);
+        List<NotificationResponse> found = tested.findByOrderId(7L, null);
 
         // then
         assertThat(found).containsExactly(NotificationResponse.from(notification));
