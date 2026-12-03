@@ -85,12 +85,13 @@ jobs:
         run: docker compose -f docker/compose.servlet.yml logs --no-color order-service
 
       - name: Upload the Gatling report
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: gatling-report
           path: tests/load-tests/target/gatling/
           retention-days: 7
+          if-no-files-found: ignore
 
       - name: Stop the stack
         if: always()

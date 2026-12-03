@@ -164,9 +164,9 @@ Every pull request runs two workflows; both have to be green before a review.
 | `Docker images` | **Image order-service**, **Image notification-service** | the Dockerfiles still build; images are pushed to GHCR only for a release tag |
 
 When **Build and test** fails, the Surefire and Failsafe reports are attached to the run as the `test-reports`
-artifact; when **Load test smoke** fails, the log of the order service is printed in the job and the Gatling
-report is attached as `gatling-report`. A failure that goes away on a re-run is still worth an issue: a flaky test
-hides the next real failure.
+artifact. The `gatling-report` artifact is attached to every **Load test smoke** run, whether it succeeds or fails.
+The log of the order service is printed only when **Load test smoke** fails. A failure that goes away on a re-run
+is still worth an issue: a flaky test hides the next real failure.
 
 **Coverage.** JaCoCo checks each module's line coverage during `verify` and fails the build below 80%; the HTML
 report of a module is in `<module>/target/site/jacoco/index.html`. The same reports are uploaded to
