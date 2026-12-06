@@ -84,7 +84,9 @@ measured under its `task_type`:
 ### Inbox - `notification-service`
 
 `inbox_events_total{type}` counts what the inbox did with the events it received; the
-[Inbox dashboard](#dashboards) shows it next to the listener and the consumer lag.
+[Inbox dashboard](#dashboards) shows it next to the listener and the consumer lag. With the inbox cache on,
+`inbox_cache_action_total{action_type}` counts the ids answered from Redis (`hit`) and those that had to be looked
+up in the inbox table (`miss`); Redis is then also reported as `redis` on `/actuator/health`, outside readiness.
 
 ### The services' own
 

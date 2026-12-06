@@ -130,6 +130,13 @@ flowchart LR
   a failed handler rolls back the id with the notification.
 - **A second guard.** `notifications.event_id` is unique. If an id ever reached the handler twice - an inbox row
   cleaned up too early, say - the second insert is skipped instead of storing a second notification.
+- **Inbox cache (optional).** With `INBOX_CACHE_ENABLED=true` the inbox first asks a Redis cache shared by every
+  instance, `notification-service-inbox`, whether it has seen the id: a duplicate is then skipped without a database
+  round trip. oncebox puts an id into the cache only after the inbox transaction has committed, and the cache keeps it
+  for `INBOX_CACHE_TTL` (1 day by default), which the service refuses to start with if it is longer than the inbox
+  TTL. The table stays the source of truth: an id the cache has forgotten is still found there. While Redis is away
+  the handling fails as a transient failure and waits for it, like a database outage. Off by default, so the service
+  needs no Redis.
 - **Offsets.** Auto-commit is off; the container commits the offsets of a poll once its records are handled or
   parked on the dead letter topic.
 - **Failures.** `KafkaErrorHandlingConfiguration` sorts them: a transient one (the database away) is retried with
@@ -189,7 +196,8 @@ whether the service should get HTTP traffic.
 
 Every value that differs between environments is an environment variable with a default in `application.yml`:
 `DB_*`, `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_GROUP_ID`, `ORDER_EVENTS_*`, `ORDER_RATE_LIMIT_*`, `ORDER_BULKHEAD_*`,
-`TRACING_SAMPLING_PROBABILITY`, `SERVER_PORT`.
+`TRACING_SAMPLING_PROBABILITY`, `SERVER_PORT`, and for the inbox cache `INBOX_CACHE_ENABLED`, `INBOX_CACHE_TTL`,
+`REDIS_HOST`, `REDIS_PORT`.
 
 ## Design decisions
 

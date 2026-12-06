@@ -3,6 +3,8 @@ package io.github.outbox.notification.config;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.kafka.listener.ListenerExecutionFailedException;
 
@@ -28,6 +30,21 @@ class TransientFailuresUnitTest {
 
         // when / then
         assertThat(TransientFailures.isTransient(failure)).isTrue();
+    }
+
+    @Test
+    @DisplayName("UT isTransient() when the inbox cache cannot reach Redis should be transient")
+    void isTransient_whenInboxCacheCannotReachRedis_shouldBeTransient() {
+        // when / then
+        assertThat(TransientFailures.isTransient(new RedisConnectionFailureException("Unable to connect to Redis")))
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("UT isTransient() when Redis does not answer in time should be transient")
+    void isTransient_whenRedisDoesNotAnswerInTime_shouldBeTransient() {
+        // when / then
+        assertThat(TransientFailures.isTransient(new QueryTimeoutException("Redis command timed out"))).isTrue();
     }
 
     @Test
