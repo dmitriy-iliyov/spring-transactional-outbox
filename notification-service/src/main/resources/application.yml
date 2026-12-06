@@ -10,6 +10,14 @@ spring:
       connection-timeout: 2000
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
+  data:
+    # only used by the inbox cache, when INBOX_CACHE_ENABLED is true
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+      repositories:
+        enabled: false
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
@@ -37,6 +45,9 @@ app:
       initial-interval: 1s
       max-interval: 30s
     health-timeout: 3s
+  inbox-cache:
+    # how long an id handled by this service is answered from Redis; no longer than oncebox.inbox.clean-up.ttl
+    ttl: ${INBOX_CACHE_TTL:1d}
 
 oncebox:
   # inbox cleanup only
@@ -57,6 +68,13 @@ oncebox:
       ttl: 7d
       polling:
         initial-delay: 1m
+    # answers "have I seen this id?" from Redis before asking the inbox table; off by default, so the service
+    # starts without Redis. The table stays the source of truth: the cache only takes the round trip off duplicates
+    cache:
+      # always set explicitly: oncebox treats a missing 'enabled' as true and then requires a cache name
+      enabled: ${INBOX_CACHE_ENABLED:false}
+      # scoped to the service, so two services on one Redis never share entries
+      cache-name: ${spring.application.name}-inbox
     metrics:
       enabled: true
 
@@ -83,6 +101,10 @@ management:
   tracing:
     sampling:
       probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
+  health:
+    # Redis is only used by the inbox cache, so it is reported only when the cache is on
+    redis:
+      enabled: ${INBOX_CACHE_ENABLED:false}
   endpoint:
     health:
       show-components: always
