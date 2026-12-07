@@ -398,7 +398,8 @@ APP_LOGGING_JSON_FILE_DIR=$PWD/logs \
 
 OpenSearch Dashboards opens on the `service-logs-*` index pattern, with saved searches in Discover: **Orders
 created**, **Orders cancelled**, **Order across both services** (every line naming an order, narrowed with
-`orderId:<id>`) and **Order service errors**. The fields and the shipping are described in the
+`orderId:<id>`), **Order service errors** and **Duplicates skipped by the inbox** (notification-service events the
+inbox already consumed, or the notification was already stored). The fields and the shipping are described in the
 [logging guide](docs/logging.md).
 
 ### 🔗 Distributed tracing
