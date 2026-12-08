@@ -70,6 +70,13 @@ server:
   port: ${SERVER_PORT:8081}
   shutdown: graceful
 
+logging:
+  level:
+    # duplicate skips are logged at DEBUG: oncebox marks an event already consumed, and NotificationService
+    # marks a notification already stored; raise both so the inbox-duplicates-skipped saved search has lines to show
+    io.github.dmitriyiliyov.oncebox.core.inbox: DEBUG
+    io.github.outbox.notification.notification.NotificationService: DEBUG
+
 management:
   endpoints:
     web:
