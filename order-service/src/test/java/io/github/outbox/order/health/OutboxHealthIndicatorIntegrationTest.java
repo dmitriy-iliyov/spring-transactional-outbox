@@ -137,6 +137,20 @@ class OutboxHealthIndicatorIntegrationTest {
     }
 
     @Test
+    @DisplayName("IT /actuator/health when the outbox falls behind should be out of service while readiness stays up")
+    void outbox_whenOldestPendingEventIsTooOld_shouldNotAffectReadiness() throws Exception {
+        // given
+        insertEvent("PENDING", 6 * 60);
+
+        // when / then
+        mvc.perform(get("/actuator/health"))
+            .andExpect(jsonPath("$.components.outbox.status").value("OUT_OF_SERVICE"));
+
+        mvc.perform(get("/actuator/health/readiness"))
+            .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
     @DisplayName("IT /actuator/health/outbox when an event stays in process beyond the limit should be 503 and down")
     void outbox_whenAnEventStaysInProcessTooLong_shouldBeDown() throws Exception {
         // given

@@ -41,9 +41,10 @@ app:
     health-timeout: 3s
   outbox:
     health:
-      # older than this the service reports OUT_OF_SERVICE: publishing falls behind the writes, so a load balancer
-      # should send traffic elsewhere
+      # older than this the service reports OUT_OF_SERVICE for alerting; it remains ready to accept orders
+      # while Kafka is unavailable
       max-pending-age: 5m
+
       # older than this the service reports DOWN: a send hangs and the event is neither published nor retried.
       # 135s is oncebox's 90s emergency timeout with half again as much room, so a send that ends through the
       # timeout is not reported as stuck, and it stays well below

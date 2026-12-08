@@ -11,12 +11,15 @@ import org.springframework.boot.actuate.health.Status;
  * <ul>
  *   <li>{@code UP} - the backlog is inside both limits, the counts are there as details;</li>
  *   <li>{@code OUT_OF_SERVICE} - the oldest pending event has waited longer than
- *       {@code app.outbox.health.max-pending-age}: publishing falls behind, so the service should not take new
- *       traffic, even though orders are still accepted;</li>
+ *       {@code app.outbox.health.max-pending-age}: publishing falls behind. This is an alerting signal; the service
+ *       remains ready to accept orders while Kafka is unavailable;</li>
  *   <li>{@code DOWN} - an event has stayed {@code IN_PROCESS} longer than
- *       {@code app.outbox.health.max-in-process-age}: a send hangs, and this shows before oncebox's stuck recovery
- *       moves the event.</li>
+ *       {@code app.outbox.health.max-in-process-age}: a send hangs. This is an alerting signal before oncebox's
+ *       stuck recovery moves the event.</li>
  * </ul>
+ *
+ * <p>This indicator is deliberately excluded from readiness so an outbox backlog does not stop the service
+ * from accepting new orders. Deployments that want different behavior can explicitly include it in readiness.</p>
  */
 public class OutboxHealthIndicator extends AbstractHealthIndicator {
 
