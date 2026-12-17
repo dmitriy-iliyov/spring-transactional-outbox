@@ -215,6 +215,8 @@ files of that version as an archive, so the stack runs without cloning the repos
 | order-service Swagger UI | http://localhost:8180/swagger-ui.html |
 | notification-service | http://localhost:8181 |
 
+Both services expose `/actuator/info` with the artifact, version and build time. Builds from a Git checkout also report the branch, abbreviated commit ID and commit time. Images built with the Dockerfiles report build metadata only.                                                                                                                                                                                                                             
+                                                                                                                                                                                                                                                                                                                                                      
 **1. Place an order:**
 
 ```bash
