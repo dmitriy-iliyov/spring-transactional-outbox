@@ -7,6 +7,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 
+import java.util.UUID;
+
 /**
  * A thin HTTP client over the order API, answering every status instead of throwing on 4xx and 5xx.
  */
@@ -66,6 +68,15 @@ final class OrderApi {
         return send(client.get().uri("/api/outbox-dlq/events/count").retrieve().toEntity(String.class));
     }
 
+    Response dlqUpdateStatus(UUID id, String status) {
+        return send(client.patch()
+                .uri("/api/outbox-dlq/events/{id}", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{\"status\": \"%s\"}".formatted(status))
+                .retrieve()
+                .toEntity(String.class));
+    }
+
     Response health(String path) {
         return send(client.get().uri("/actuator/health" + path).retrieve().toEntity(String.class));
     }
@@ -77,8 +88,9 @@ final class OrderApi {
 
     private Response send(ResponseEntity<String> entity) {
         try {
-            JsonNode body = entity.getBody() == null ? null : mapper.readTree(entity.getBody());
-            return new Response(entity.getStatusCode().value(), entity.getHeaders(), body, entity.getBody());
+            String raw = entity.getBody();
+            JsonNode body = raw == null || raw.isBlank() ? null : mapper.readTree(raw);
+            return new Response(entity.getStatusCode().value(), entity.getHeaders(), body, raw);
         } catch (Exception e) {
             throw new IllegalStateException("Unreadable response body: " + entity.getBody(), e);
         }

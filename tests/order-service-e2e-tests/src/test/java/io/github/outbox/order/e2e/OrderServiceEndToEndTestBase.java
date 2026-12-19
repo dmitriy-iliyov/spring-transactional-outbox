@@ -41,6 +41,8 @@ abstract class OrderServiceEndToEndTestBase {
         registry.add("spring.kafka.bootstrap-servers", OrderEndToEndContainers.KAFKA::getBootstrapServers);
         registry.add("app.kafka.order-events.name", () -> TOPIC);
         registry.add("oncebox.outbox.defaults.polling.initial-delay", () -> "500ms");
+        registry.add("oncebox.outbox.dlq.polling.initial-delay", () -> "500ms");
+        registry.add("oncebox.outbox.dlq.polling.max-fixed-delay", () -> "2s");
         // A send to a broker that is away fails within seconds instead of the producer's two minutes.
         registry.add("spring.kafka.producer.properties.delivery.timeout.ms", () -> "10000");
         registry.add("spring.kafka.producer.properties.request.timeout.ms", () -> "5000");
