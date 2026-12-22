@@ -91,6 +91,8 @@ services:
       # the JSON lines also go to a file in service-logs, tailed by the Fluent Bit of the observability profile
       SPRING_PROFILES_ACTIVE: json-file
       APP_LOGGING_JSON_FILE_DIR: /var/log/app
+      # off by default; opens the manual redelivery endpoint once ADMIN_REDELIVERY_ENABLED=true
+      ADMIN_REDELIVERY_ENABLED: ${ADMIN_REDELIVERY_ENABLED:-false}
     volumes:
       - service-logs:/var/log/app
     # started once its database accepts connections and the topics exist
