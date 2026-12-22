@@ -72,7 +72,7 @@ correlation id of the request, the moment of the change and the W3C `traceparent
 
 ## The life of an outbox event
 
-Everything after the commit is oncebox's: `@EnableOncebox` on `OnceboxConfiguration` starts one poller per event
+Everything after the commit is oncebox's: its Spring Boot auto-configuration starts one poller per event
 type and the maintenance jobs, on a pool of `oncebox.thread-pool-size` threads.
 
 ```mermaid
@@ -158,11 +158,11 @@ in either order; the notification service treats each event on its own and never
 | Table | Database | Created by | Holds |
 |---|---|---|---|
 | `orders`, `order_items` | orders | Liquibase (`order-service/src/main/resources/db/changelog`) | orders and their lines |
-| `outbox_events` | orders | oncebox on startup | events waiting, being sent or sent |
-| `outbox_dlq_events` | orders | oncebox on startup | events that ran out of retries |
-| `oncebox_jobs` | orders, notifications | oncebox on startup | locks of the clean-up jobs |
+| `outbox_events` | orders | oncebox on startup, through Liquibase | events waiting, being sent or sent |
+| `outbox_dlq_events` | orders | oncebox on startup, through Liquibase | events that ran out of retries |
+| `oncebox_jobs` | orders, notifications | oncebox on startup, through Liquibase | locks of the clean-up jobs |
 | `notifications` | notifications | Liquibase (`notification-service/src/main/resources/db/changelog`) | one row per handled event, `event_id` unique |
-| `inbox_events` | notifications | oncebox on startup | ids of the events already handled |
+| `inbox_events` | notifications | oncebox on startup, through Liquibase | ids of the events already handled |
 
 The application tables are changed only by new Liquibase changesets; the oncebox tables follow the library's
 version.

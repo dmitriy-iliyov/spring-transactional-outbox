@@ -68,6 +68,8 @@ app:
       max-wait: ${ORDER_BULKHEAD_MAX_WAIT:100ms}
 
 oncebox:
+  schema:
+    mode: liquibase
   # stuck recovery, cleanup and three DLQ jobs, plus one poller per event type
   thread-pool-size: 7
   outbox:

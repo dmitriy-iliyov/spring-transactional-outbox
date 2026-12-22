@@ -99,6 +99,10 @@
             <groupId>io.github.dmitriy-iliyov</groupId>
             <artifactId>oncebox-metrics</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.github.dmitriy-iliyov</groupId>
+            <artifactId>oncebox-liquibase</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

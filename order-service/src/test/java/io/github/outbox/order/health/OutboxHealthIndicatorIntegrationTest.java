@@ -1,5 +1,7 @@
 package io.github.outbox.order.health;
 
+import io.github.dmitriyiliyov.oncebox.starter.OnceboxAutoConfiguration;
+import io.github.dmitriyiliyov.oncebox.starter.outbox.OutboxAutoConfiguration;
 import io.github.outbox.order.config.OutboxHealthProperties;
 import io.github.outbox.order.support.OrderSchema;
 import io.github.outbox.order.support.RequiresDocker;
@@ -55,8 +57,9 @@ class OutboxHealthIndicatorIntegrationTest {
             """;
 
     // Only the beans the health endpoint needs, so the test does not start Kafka or the pollers.
+    // oncebox registers through auto-configuration, so it is excluded here.
     @SpringBootConfiguration
-    @EnableAutoConfiguration
+    @EnableAutoConfiguration(exclude = {OnceboxAutoConfiguration.class, OutboxAutoConfiguration.class})
     @EnableConfigurationProperties(OutboxHealthProperties.class)
     static class Application {
 
