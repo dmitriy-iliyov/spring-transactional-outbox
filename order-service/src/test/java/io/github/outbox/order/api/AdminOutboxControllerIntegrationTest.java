@@ -1,6 +1,7 @@
 package io.github.outbox.order.api;
 
 import io.github.outbox.order.domain.OutboxEventNotFoundException;
+import io.github.outbox.order.domain.OutboxEventNotProcessedException;
 import io.github.outbox.order.domain.OutboxEventRedeliveryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,24 @@ class AdminOutboxControllerIntegrationTest {
                 .andExpect(jsonPath("$.detail").value("Outbox event " + eventId + " not found"))
                 .andExpect(jsonPath("$.path").value("/api/v1/admin/outbox-events/" + eventId + "/redeliver"))
                 .andExpect(jsonPath("$.timestamp").value("2026-11-14T10:15:30Z"));
+    }
+
+    @Test
+    @DisplayName("IT redeliver() when the event is not processed should answer the outbox-event-not-processed problem")
+    void redeliver_whenEventIsNotProcessed_shouldAnswerOutboxEventNotProcessedProblem() throws Exception {
+        // given
+        UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        doThrow(new OutboxEventNotProcessedException(eventId, "PENDING"))
+            .when(redeliveryService).redeliver(eventId);
+
+        // when / then
+        mvc.perform(post("/api/v1/admin/outbox-events/{id}/redeliver", eventId))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.type").value("https://spring-transactional-outbox/errors/outbox-event-not-processed"))
+            .andExpect(jsonPath("$.title").value("Outbox event not processed"))
+            .andExpect(jsonPath("$.detail").value("Outbox event " + eventId + " cannot be redelivered with status PENDING"))
+            .andExpect(jsonPath("$.path").value("/api/v1/admin/outbox-events/" + eventId + "/redeliver"))
+            .andExpect(jsonPath("$.timestamp").value("2026-11-14T10:15:30Z"));
     }
 
     @TestConfiguration

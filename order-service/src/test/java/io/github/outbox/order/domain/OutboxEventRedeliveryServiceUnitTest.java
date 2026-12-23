@@ -6,6 +6,8 @@ import org.apache.kafka.common.header.Header;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -38,12 +41,12 @@ class OutboxEventRedeliveryServiceUnitTest {
     private KafkaTemplate<String, String> kafkaTemplate;
 
     @Test
-    @DisplayName("UT redeliver() when the event exists should send it to the configured topic with original headers and payload")
-    void redeliver_whenEventExists_shouldSendItWithOriginalHeadersAndPayload() throws Exception {
+    @DisplayName("UT redeliver() when the event is processed should send it with original headers and payload")
+    void redeliver_whenEventIsProcessed_shouldSendItWithOriginalHeadersAndPayload() throws Exception {
         // given
         UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000010");
         OutboxEventRow row = new OutboxEventRow(eventId, "order-created",
-                "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":42}");
+            "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":42}", "PROCESSED");
         OutboxEventRedeliveryService tested = new OutboxEventRedeliveryService(
                 jdbc, kafkaTemplate, new OrderEventsTopicProperties("order-events", 3, (short) 1));
         mockLookup(row);
@@ -87,7 +90,7 @@ class OutboxEventRedeliveryServiceUnitTest {
         // given
         UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000011");
         OutboxEventRow row = new OutboxEventRow(eventId, "order-created",
-            "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":43}");
+            "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":43}", "PROCESSED");
         OutboxEventRedeliveryService tested = new OutboxEventRedeliveryService(
             jdbc, kafkaTemplate, new OrderEventsTopicProperties("order-events", 3, (short) 1));
         mockLookup(row);
@@ -108,7 +111,7 @@ class OutboxEventRedeliveryServiceUnitTest {
         // given
         UUID eventId = UUID.fromString("00000000-0000-0000-0000-000000000012");
         OutboxEventRow row = new OutboxEventRow(eventId, "order-created",
-            "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":44}");
+            "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":44}", "PROCESSED");
         OutboxEventRedeliveryService tested = new OutboxEventRedeliveryService(
             jdbc, kafkaTemplate, new OrderEventsTopicProperties("order-events", 3, (short) 1));
         mockLookup(row);
@@ -136,6 +139,28 @@ class OutboxEventRedeliveryServiceUnitTest {
         when(statement.param(anyString(), any())).thenReturn(statement);
         when(statement.query(any(org.springframework.jdbc.core.RowMapper.class))).thenReturn(mapped);
         when(mapped.optional()).thenReturn(Optional.ofNullable(row));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"PENDING", "IN_PROCESS"})
+    @DisplayName("UT redeliver() when the event is not processed should reject redelivery")
+    void redeliver_whenEventIsNotProcessed_shouldRejectRedelivery(String status) {
+        UUID eventId = UUID.randomUUID();
+
+        OutboxEventRow row = new OutboxEventRow(eventId, "order-created",
+            "io.github.outbox.contract.OrderCreatedEvent", "{\"orderId\":42}", status);
+
+        OutboxEventRedeliveryService service = new OutboxEventRedeliveryService(
+            jdbc, kafkaTemplate, new OrderEventsTopicProperties("order-events", 3, (short) 1));
+
+        mockLookup(row);
+
+        assertThatThrownBy(() -> service.redeliver(eventId))
+            .isInstanceOf(OutboxEventNotProcessedException.class)
+            .hasMessage("Outbox event %s cannot be redelivered with status %s"
+                .formatted(eventId, status));
+
+        verifyNoInteractions(kafkaTemplate);
     }
 
     private static Map<String, String> headers(ProducerRecord<String, String> record) {

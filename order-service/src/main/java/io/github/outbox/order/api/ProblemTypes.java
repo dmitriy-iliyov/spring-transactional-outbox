@@ -17,6 +17,7 @@ public final class ProblemTypes {
     public static final URI SERVICE_BUSY = URI.create(BASE + "service-busy");
     public static final URI INTERNAL_ERROR = URI.create(BASE + "internal-error");
     public static final URI OUTBOX_EVENT_NOT_FOUND = URI.create(BASE + "outbox-event-not-found");
+    public static final URI OUTBOX_EVENT_NOT_PROCESSED = URI.create(BASE + "outbox-event-not-processed");
 
     private ProblemTypes() {
     }
