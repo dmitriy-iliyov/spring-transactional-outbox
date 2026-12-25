@@ -25,6 +25,8 @@ spring:
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       acks: all
     listener:
+      # single consumes one record at a time, batch consumes whole batches through OrderEventsBatchListener
+      type: ${KAFKA_LISTENER_TYPE:single}
       # every consumed record is handled in a span of its own, so its log lines carry a trace and span id
       observation-enabled: true
 

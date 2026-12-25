@@ -135,7 +135,9 @@ roll back, the error handler retries the record, and the retry runs as if it wer
 exactly one notification.
 
 The payload class is resolved from the `oncebox_event_type` header through the inbox mappings, so one listener reads
-both event types off one topic into the sealed `OrderEvent` contract.
+both event types off one topic into the sealed `OrderEvent` contract. Set `spring.kafka.listener.type=batch` to
+consume events in batches through the batch `IdempotentConsumer.consume`; the default `single` keeps the record
+listener.
 
 ## 🛡️ Delivery guarantees
 
