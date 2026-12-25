@@ -128,6 +128,11 @@ flowchart LR
   It opens a transaction, inserts the event id into `inbox_events` and, if the id was new, calls
   `NotificationService.notify(...)` in the same transaction. A known id ends the call without running the handler;
   a failed handler rolls back the id with the notification.
+- **Optional inbox cache.** Set `INBOX_CACHE_ENABLED=true` and point `SPRING_DATA_REDIS_HOST` and
+  `SPRING_DATA_REDIS_PORT` at Redis. All replicas share `notification-service-inbox` with the inbox cleanup TTL.
+  A hit skips the database check. On a miss or read failure PostgreSQL decides, and a failed cache write does
+  not prevent processing. Redis is optional and does not affect service health. Track hits and misses with
+  `inbox_cache_action_total` by `action_type`.
 - **A second guard.** `notifications.event_id` is unique. If an id ever reached the handler twice - an inbox row
   cleaned up too early, say - the second insert is skipped instead of storing a second notification.
 - **Offsets.** Auto-commit is off; the container commits the offsets of a poll once its records are handled or

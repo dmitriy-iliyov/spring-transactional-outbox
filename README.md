@@ -134,6 +134,9 @@ roll back, the error handler retries the record, and the retry runs as if it wer
 *effectively-once* means: the handler may run more than once, but only one run ever commits, so each event produces
 exactly one notification.
 
+Set `INBOX_CACHE_ENABLED=true` to check [a shared Redis cache](docs/architecture.md#notification-service)
+before querying the inbox. The cache is off by default. PostgreSQL handles misses and Redis outages.
+
 The payload class is resolved from the `oncebox_event_type` header through the inbox mappings, so one listener reads
 both event types off one topic into the sealed `OrderEvent` contract.
 
