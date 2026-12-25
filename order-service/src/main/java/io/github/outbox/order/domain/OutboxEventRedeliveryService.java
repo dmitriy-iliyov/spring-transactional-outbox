@@ -33,10 +33,11 @@ public class OutboxEventRedeliveryService {
      *
      * @param id id of the outbox event
      * @throws OutboxEventNotFoundException if there is no outbox event with this id
+     * @throws OutboxEventNotProcessedException if the event status is not PROCESSED
      */
     public void redeliver(UUID id) {
         OutboxEventRow event = jdbc.sql("""
-                        SELECT id, event_type, payload_type, payload
+                        SELECT id, event_type, payload_type, payload, status
                         FROM outbox_events
                         WHERE id = :id
                         """)
@@ -45,10 +46,14 @@ public class OutboxEventRedeliveryService {
                         rs.getObject("id", UUID.class),
                         rs.getString("event_type"),
                         rs.getString("payload_type"),
-                        rs.getString("payload")
+                        rs.getString("payload"),
+                        rs.getString("status")
                 ))
                 .optional()
                 .orElseThrow(() -> new OutboxEventNotFoundException(id));
+        if (!"PROCESSED".equals(event.status())) {
+            throw new OutboxEventNotProcessedException(id, event.status());
+        }
 
         ProducerRecord<String, String> record = new ProducerRecord<>(topicProperties.name(), event.payload());
         record.headers().add(new RecordHeader(HEADER_EVENT_ID, event.id().toString().getBytes(StandardCharsets.UTF_8)));

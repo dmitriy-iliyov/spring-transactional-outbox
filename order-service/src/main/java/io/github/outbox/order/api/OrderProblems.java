@@ -55,6 +55,11 @@ final class OrderProblems {
                 instance, timestamp);
     }
 
+    static ProblemDetail outboxEventNotProcessed(String detail, String instance, Instant timestamp) {
+        return problem(HttpStatus.CONFLICT, ProblemTypes.OUTBOX_EVENT_NOT_PROCESSED, "Outbox event not processed",
+            detail, instance, timestamp);
+    }
+
     static void stamp(ProblemDetail problem, String instance, Instant timestamp) {
         problem.setInstance(URI.create(instance));
         problem.setProperty("path", instance);
