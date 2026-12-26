@@ -321,7 +321,9 @@ acknowledgement or a consumer restart would do. Processed events stay in `outbox
 payload are still there:
 
 ```bash
-# with the admin redelivery switch on (ADMIN_REDELIVERY_ENABLED=true), resend a stored outbox event by its id
+ADMIN_REDELIVERY_ENABLED=true docker compose -f docker/compose.servlet.yml up -d --wait
+
+# resend a stored outbox event by its id
 curl -X POST http://localhost:8180/api/v1/admin/outbox-events/<event-id>/redeliver
 ```
 
