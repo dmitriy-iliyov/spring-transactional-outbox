@@ -78,6 +78,7 @@ git push --force-with-lease
 |---|---|
 | `events-contract` | The events shared by both services: the sealed `OrderEvent` and its records, the event type names |
 | `order-service` | REST API for orders; publishes `order-created` and `order-cancelled` through the oncebox outbox to Kafka, with a dead letter queue and its REST API |
+| `order-service-debezium` | Alternative order write path; stores orders and Debezium-compatible outbox rows atomically, without a poller |
 | `tests/order-service-e2e-tests` | End-to-end tests of the packaged order service over PostgreSQL and Kafka |
 | `notification-service` | Consumes order events through the oncebox transactional inbox, exactly one notification per event; failed records go to a dead letter topic |
 | `tests/notification-service-e2e-tests` | End-to-end tests of the packaged notification service, with the order service played over Kafka |

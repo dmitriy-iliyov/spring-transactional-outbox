@@ -27,6 +27,7 @@
     <modules>
         <module>events-contract</module>
         <module>order-service</module>
+        <module>order-service-debezium</module>
         <module>tests/order-service-e2e-tests</module>
         <module>notification-service</module>
         <module>tests/notification-service-e2e-tests</module>
