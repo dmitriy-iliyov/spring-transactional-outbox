@@ -1,7 +1,9 @@
+
 package io.github.outbox.order.e2e;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -66,6 +68,10 @@ final class OrderApi {
 
     Response dlqCount() {
         return send(client.get().uri("/api/outbox-dlq/events/count").retrieve().toEntity(String.class));
+    }
+
+    Response retryDlqEvent(String id) {
+        return dlqUpdateStatus(UUID.fromString(id), "TO_RETRY");
     }
 
     Response dlqUpdateStatus(UUID id, String status) {

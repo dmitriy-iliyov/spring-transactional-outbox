@@ -1,13 +1,10 @@
 package io.github.outbox.order.e2e;
 
+import java.util.UUID;
+
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-import java.util.UUID;
-
-/**
- * Direct SQL helper over {@code outbox_dlq_events} so E2E tests can seed a DLQ row and verify its removal.
- */
 final class OutboxDlqTable {
 
     private final JdbcClient jdbc;
@@ -20,21 +17,25 @@ final class OutboxDlqTable {
         ));
     }
 
-    void insertMovedEvent(UUID id, String eventType, String payloadType, String payload) {
+    void insert(UUID id, String eventType, String payloadType, String payload) {
         jdbc.sql("""
-                        INSERT INTO outbox_dlq_events (
-                            id, status, dlq_status, event_type, payload_type, payload,
-                            retry_count, next_retry_at, created_at, updated_at
-                        ) VALUES (
-                            :id, 'FAILED', 'MOVED', :eventType, :payloadType, :payload,
-                            3, now(), now(), now()
-                        )
-                        """)
+                INSERT INTO outbox_dlq_events (
+                    id, status, dlq_status, event_type, payload_type, payload,
+                    retry_count, next_retry_at, created_at, updated_at
+                ) VALUES (
+                    :id, 'FAILED', 'MOVED', :eventType, :payloadType, :payload,
+                    3, now(), now(), now()
+                )
+                """)
                 .param("id", id)
                 .param("eventType", eventType)
                 .param("payloadType", payloadType)
                 .param("payload", payload)
                 .update();
+    }
+
+    void insertMovedEvent(UUID id, String eventType, String payloadType, String payload) {
+        insert(id, eventType, payloadType, payload);
     }
 
     boolean exists(UUID id) {
