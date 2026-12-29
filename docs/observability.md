@@ -157,3 +157,15 @@ behind out of rotation, add `outbox` to `management.endpoint.health.group.readin
 | Records on the dead letter topic | Inbox: *Sent to the dead letter topic* | an event that can never be handled: an unknown type, a bad id or payload |
 | Order creations turned away | Orders and notifications: *Order creations turned away by reason* | a client over its limit, or more concurrent creations than the bulkhead allows |
 | Slow order API | Traces: *Order API latency*, then an exemplar | follow the trace to the slow span |
+
+### Outbox alerts
+
+Grafana evaluates the [Outbox rules](../monitoring/grafana/provisioning/alerting/outbox.yml) every minute
+for each application and event type. Open **Alerting → Alert rules → Outbox** to see their state.
+Each alert links to the corresponding Outbox panel. Missing data is treated as OK, including during startup.
+
+| Alert | Condition | Panel |
+|---|---|---|
+| Outbox is falling behind | More than 100 events remain pending for 5 minutes | Pending |
+| Outbox events are stuck | For 5 minutes, events are in process and the publication rate over the preceding 5 minutes is zero or absent | In process |
+| Events in the DLQ | At least one event remains in the DLQ with status `moved` for 1 minute | In the DLQ |

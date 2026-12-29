@@ -402,6 +402,7 @@ The `inbox_events_total` counter has four `type` values:
 
 The first row of the **Inbox** dashboard gives a quick operational overview. **Consumed / s** shows the rate of first-time inbox registrations, while **Duplicates skipped** and **Failed handling** count their respective events or attempts over the last hour. **Sent to the dead letter topic** is intended to show successful dead-letter publishes over the last hour, and **Consumer lag** shows how many records on assigned partitions are still waiting to be consumed.
 
+Grafana provisions [three Outbox alerts](docs/observability.md#outbox-alerts) for a sustained backlog, stuck events and events in the DLQ.
 Every metric and what each panel answers are in the [observability guide](docs/observability.md).
 
 ### 🔍 Structured logging

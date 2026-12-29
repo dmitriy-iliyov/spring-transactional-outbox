@@ -1,0 +1,135 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: Outbox
+    folder: Outbox
+    interval: 1m
+    rules:
+      - uid: oncebox-outbox-pending
+        title: Outbox is falling behind
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                sum by (application, event_type) (outbox_events_by_event_type_and_status{status="pending"})
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [100]
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          __dashboardUid__: oncebox-outbox
+          __panelId__: "2"
+          summary: 'Outbox is falling behind for {{ $labels.event_type }} on {{ $labels.application }}'
+          description: >-
+            {{ $labels.application }} / {{ $labels.event_type }}: More than 100 events have been pending for 5 minutes. Check Kafka sends by result for errors and the broker for slow responses.
+
+      - uid: oncebox-outbox-stuck
+        title: Outbox events are stuck
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                sum by (application, event_type) (outbox_events_by_event_type_and_status{status="in_process"})
+                unless on (application, event_type)
+                (sum by (application, event_type) (rate(outbox_events_rate_total{status="processed"}[5m])) > 0)
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          __dashboardUid__: oncebox-outbox
+          __panelId__: "3"
+          summary: 'Outbox events are stuck for {{ $labels.event_type }} on {{ $labels.application }}'
+          description: >-
+            {{ $labels.application }} / {{ $labels.event_type }}: Events remain in process with no recent publications. Check outbox health and Kafka send latency for a hanging send.
+
+      - uid: oncebox-outbox-dlq
+        title: Events in the DLQ
+        condition: B
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange:
+              from: 600
+              to: 0
+            model:
+              refId: A
+              instant: true
+              range: false
+              expr: >-
+                sum by (application, event_type) (outbox_dlq_events_by_event_type_and_status{status="moved"})
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+                  operator:
+                    type: and
+                  query:
+                    params: [B]
+                  reducer:
+                    type: last
+                  type: query
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          __dashboardUid__: oncebox-outbox
+          __panelId__: "6"
+          summary: 'Events in the DLQ for {{ $labels.event_type }} on {{ $labels.application }}'
+          description: >-
+            {{ $labels.application }} / {{ $labels.event_type }}: Events have exhausted their retries. Inspect the failure through the DLQ API before attempting redelivery.
