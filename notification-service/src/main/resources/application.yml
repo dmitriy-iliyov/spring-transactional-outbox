@@ -1,6 +1,12 @@
 spring:
   application:
     name: notification-service
+  data:
+    redis:
+      timeout: 500ms
+      connect-timeout: 500ms
+      repositories:
+        enabled: false
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:notifications}
     username: ${DB_USER:notifications}
@@ -47,6 +53,9 @@ oncebox:
     enabled: false
   inbox:
     enabled: true
+    cache:
+      enabled: ${INBOX_CACHE_ENABLED:false}
+      cache-name: notification-service-inbox
     source:
       type: kafka
     mappings:
@@ -79,6 +88,9 @@ logging:
     io.github.outbox.notification.notification.NotificationService: DEBUG
 
 management:
+  health:
+    redis:
+      enabled: false
   endpoints:
     web:
       exposure:
