@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HealthEndToEndTest extends OrderServiceEndToEndTestBase {
@@ -43,6 +45,37 @@ class HealthEndToEndTest extends OrderServiceEndToEndTestBase {
             assertThat(readiness.json().at("/components/kafka").isMissingNode()).as(readiness.body()).isTrue();
         } finally {
             OrderEndToEndContainers.unpauseKafka();
+        }
+    }
+
+    @Test
+    @DisplayName("E2E outbox can be out of service while the application stays ready")
+    void health_whenOutboxHasOldPendingEvent_shouldStayReady() {
+        // given
+        UUID eventId = UUID.randomUUID();
+        OutboxTable outbox = new OutboxTable();
+
+        try {
+            outbox.insertPendingEvent(eventId);
+
+            // when
+            Response health = api.health("");
+
+            // then
+            assertThat(health.json().at("/components/outbox/status").asText())
+                    .as(health.body())
+                    .isEqualTo("OUT_OF_SERVICE");
+
+            // when
+            Response readiness = api.health("/readiness");
+
+            // then
+            assertThat(readiness.status()).as(readiness.body()).isEqualTo(200);
+            assertThat(readiness.json().at("/status").asText())
+                    .as(readiness.body())
+                    .isEqualTo("UP");
+        } finally {
+            outbox.delete(eventId);
         }
     }
 }
