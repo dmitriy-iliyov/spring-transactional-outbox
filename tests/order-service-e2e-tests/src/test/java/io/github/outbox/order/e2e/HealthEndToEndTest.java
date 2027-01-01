@@ -51,18 +51,25 @@ class HealthEndToEndTest extends OrderServiceEndToEndTestBase {
     @Test
     @DisplayName("E2E outbox can be out of service while the application stays ready")
     void health_whenOutboxHasOldPendingEvent_shouldStayReady() {
+        // given
         UUID eventId = UUID.randomUUID();
         OutboxTable outbox = new OutboxTable();
 
         try {
             outbox.insertPendingEvent(eventId);
 
+            // when
             Response health = api.health("");
+
+            // then
             assertThat(health.json().at("/components/outbox/status").asText())
                     .as(health.body())
                     .isEqualTo("OUT_OF_SERVICE");
 
+            // when
             Response readiness = api.health("/readiness");
+
+            // then
             assertThat(readiness.status()).as(readiness.body()).isEqualTo(200);
             assertThat(readiness.json().at("/status").asText())
                     .as(readiness.body())
